@@ -38,6 +38,11 @@ LogindIntegration::LogindIntegration(const QDBusConnection &connection, QObject 
     , m_managerInterface(nullptr)
     , m_sessionInterface(nullptr)
 {
+#ifdef KSCREENLOCKER_NATIVE_SEAT
+    // Native observation and lock readiness use the shared process client.
+    // Never discover a login1/ConsoleKit fallback in this profile.
+    return;
+#endif
     // if we are inside Kwin's unit tests don't query or manipulate logind
     // avoid connecting but keep all stubs in place
     if (QStandardPaths::isTestModeEnabled()) {

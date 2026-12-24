@@ -122,6 +122,10 @@ public:
      */
     void setWaylandFd(int fd);
 
+    // Called by the compositor only after every enabled output has presented a
+    // locked frame (or is confirmed off). Not the greeter's process-start event.
+    void setLockReady();
+
     /**
      * @brief Sets the environment for the greeter process.
      *
@@ -356,6 +360,9 @@ private:
      * session management and power management.
      */
     LogindIntegration *m_logind;
+    int m_nativeSleepFd = -1;
+    bool m_sleepPreparing = false;
+    bool m_lockReady = false;
 
     /**
      * @brief Provides handling for global accelerators.

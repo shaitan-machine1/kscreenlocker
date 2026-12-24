@@ -11,6 +11,11 @@ set(KF6_MIN_VERSION "6.30.0")
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+option(KSCREENLOCKER_NATIVE_SEAT "Use native seat-powerd instead of login1" OFF)
+if(KSCREENLOCKER_NATIVE_SEAT)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SeatPower REQUIRED IMPORTED_TARGET lib-seat-power)
+endif()
 
 find_package(ECM ${KF6_MIN_VERSION} REQUIRED NO_MODULE)
 set(CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake ${ECM_MODULE_PATH} )
@@ -157,6 +162,12 @@ qt_add_dbus_adaptor(ksld_SRCS ${kscreensaver_dbusXML} interface.h ScreenLocker::
 qt_add_dbus_interface(ksld_SRCS ${powerdevilpolicyagent_xml} powerdevilpolicyagent)
 
 add_library(KScreenLocker SHARED ${ksld_SRCS})
+if(KSCREENLOCKER_NATIVE_SEAT)
+    target_sources(KScreenLocker PRIVATE seatpower.cpp seatpower.h)
+    target_link_libraries(KScreenLocker PRIVATE PkgConfig::SeatPower)
+    target_compile_definitions(KScreenLocker PRIVATE KSCREENLOCKER_NATIVE_SEAT=1)
+    install(FILES seatpower.h DESTINATION ${KSLD_INCLUDEDIR}/KScreenLocker COMPONENT Devel)
+endif()
 
 target_link_libraries(KScreenLocker
 PUBLIC

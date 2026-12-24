@@ -13,6 +13,9 @@ SPDX-License-Identifier: GPL-2.0-or-later
 #include "kscreensaversettings.h"
 #include "logind.h"
 #include "powermanagement_inhibition.h"
+#ifdef KSCREENLOCKER_NATIVE_SEAT
+#include "seatpower.h"
+#endif
 
 #include "kscreenlocker_logging.h"
 #include <config-kscreenlocker.h>
@@ -84,6 +87,21 @@ KSldApp::KSldApp(QObject *parent)
 
 KSldApp::~KSldApp()
 {
+    if (m_nativeSleepFd >= 0) {
+        close(m_nativeSleepFd);
+    }
+}
+
+void KSldApp::setLockReady()
+{
+    if (m_lockState != Locked) {
+        return;
+    }
+    m_lockReady = true;
+    if (m_sleepPreparing && m_nativeSleepFd >= 0) {
+        close(m_nativeSleepFd);
+        m_nativeSleepFd = -1;
+    }
 }
 
 void KSldApp::cleanUp()
@@ -261,6 +279,38 @@ void KSldApp::initialize()
         }
     });
 
+#ifdef KSCREENLOCKER_NATIVE_SEAT
+    auto power = SeatPower::self();
+    const auto sleepChanged = [this, power](bool preparing) {
+        m_sleepPreparing = preparing;
+        if (!preparing) {
+            if (m_nativeSleepFd >= 0) {
+                close(m_nativeSleepFd);
+            }
+            m_nativeSleepFd = power->delaySleep("waiting for compositor lock readiness");
+            return;
+        }
+        if (KScreenSaverSettings::lockOnResume()) {
+            lock(EstablishLock::Immediate);
+            if (m_lockReady) {
+                setLockReady();
+            }
+        } else if (m_nativeSleepFd >= 0) {
+            close(m_nativeSleepFd);
+            m_nativeSleepFd = -1;
+        }
+    };
+    connect(power, &SeatPower::prepareForSleep, this, sleepChanged);
+    if (!power->preparingForSleep()) {
+        m_nativeSleepFd = power->delaySleep("waiting for compositor lock readiness");
+    }
+    // Initialization must finish before locking (global accelerators, config).
+    QTimer::singleShot(0, this, [power, sleepChanged]() {
+        if (power->preparingForSleep()) {
+            sleepChanged(true);
+        }
+    });
+#endif
     m_globalAccel = new GlobalAccel(this);
 
     // fallback for non-logind systems:
@@ -336,6 +386,7 @@ void KSldApp::lock(EstablishLock establishLock)
 
     s_lockProcessRequestedExit = false;
 
+    m_lockReady = false;
     m_lockState = Locked;
     m_lockedTimer.restart();
 
@@ -385,6 +436,9 @@ void KSldApp::startLockProcess(EstablishLock establishLock)
     Q_EMIT aboutToStartGreeter();
 
     QProcessEnvironment env = m_greeterEnv;
+    env.remove(QStringLiteral("SEAT_CONTEXTD_AUTHORITY_FD"));
+    env.remove(QStringLiteral("SEATD_FD"));
+    env.remove(QStringLiteral("LIBSEAT_BACKEND"));
 
     if (m_waylandFd >= 0) {
         int socket = dup(m_waylandFd);
@@ -498,6 +552,9 @@ void KSldApp::updateIdleTimeout()
 
 void KSldApp::solidSuspend()
 {
+#ifdef KSCREENLOCKER_NATIVE_SEAT
+    return;
+#endif
     qCDebug(KSCREENLOCKER) << "Solid suspend called";
 
     // ignore in case that we use logind
