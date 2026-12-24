@@ -7,7 +7,6 @@
 
 #include <QDebug>
 #include <QMetaEnum>
-#include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 
@@ -21,18 +20,26 @@
 #include "pamauthenticatormodel.h"
 #include "pamauthenticators.h"
 
-using namespace std::chrono_literals;
 using namespace Qt::StringLiterals;
 
 struct PamAuthenticators::Private {
     std::unique_ptr<PamAuthenticator> m_activeAuthenticator = nullptr;
     std::unique_ptr<PamAuthenticator> m_fingerprintAuthenticator = nullptr;
-    std::optional<bool> m_fingerprintAvailable;
+    PamAuthenticator::NoninteractiveAuthenticatorTypes computedTypes = PamAuthenticator::NoninteractiveAuthenticatorType::None;
     AuthenticatorsState state = AuthenticatorsState::Idle;
     bool graceLocked = false;
     bool hadPrompt = false;
     /*! Whether the authenticators is locked. This only turns false if any authenticator reports succeeded */
     bool locked = true;
+
+    void recomputeNoninteractiveAuthenticationTypes()
+    {
+        if (!m_fingerprintAuthenticator || !m_fingerprintAuthenticator->isAvailable()) {
+            return;
+        }
+
+        computedTypes = PamAuthenticator::NoninteractiveAuthenticatorType::Fingerprint;
+    }
 };
 
 PamAuthenticators::PamAuthenticators(const QString &loginName, QObject *parent)
@@ -51,13 +58,8 @@ PamAuthenticators::Authenticator PamAuthenticators::loadAuthenticatorType()
     auto authenticators = QMetaEnum::fromType<Authenticator>();
     auto group = KSharedConfig::openStateConfig(u"kscreenlockerrc"_s)->group(u"Greeter"_s);
     auto authenticatorKey = group.readEntry("Authenticator", authenticators.valueToKey(std::to_underlying(Authenticator::Regular)));
-    bool ok = false;
-    const auto authenticator = static_cast<Authenticator>(authenticators.keysToValue(authenticatorKey.toUtf8().constData(), &ok));
-    // The last used authenticator may have been disabled since, or the entry may be bogus.
-    if (!ok || !PAMAuthenticatorModel::instance()->isEnabled(authenticator)) {
-        return Authenticator::Regular;
-    }
-    return authenticator;
+    auto authenticatorValue = authenticators.keysToValue(authenticatorKey.toUtf8().constData());
+    return static_cast<Authenticator>(authenticatorValue);
 }
 
 void PamAuthenticators::saveAuthenticatorType(Authenticator authenticator)
@@ -134,21 +136,6 @@ void PamAuthenticators::onAuthenticatorChanged()
         d->m_fingerprintAuthenticator->cancel();
         d->m_fingerprintAuthenticator.reset();
     } else if (m_authenticator != Authenticator::Fingerprint && !d->m_fingerprintAuthenticator) {
-        if (!d->m_fingerprintAvailable.has_value()) {
-            auto timer = std::make_shared<QTimer>(nullptr);
-            timer->setSingleShot(true);
-            timer->setInterval(2s);
-            connect(timer.get(), &QTimer::timeout, this, [this, timer]() {
-                if (d->m_fingerprintAvailable.has_value()) {
-                    return;
-                }
-
-                d->m_fingerprintAvailable = true;
-                Q_EMIT authenticatorTypesChanged();
-            });
-            timer->start();
-        }
-
         d->m_fingerprintAuthenticator = std::make_unique<PamAuthenticator>(KSCREENLOCKER_PAM_FINGERPRINT_SERVICE, m_loginName, PamAuthenticator::Fingerprint);
         connect(d->m_fingerprintAuthenticator.get(), &PamAuthenticator::succeeded, this, [this] {
             qCDebug(KSCREENLOCKER_GREET) << "PamAuthenticators: Success from non-interactive authenticator" << qUtf8Printable(d->m_fingerprintAuthenticator->service());
@@ -159,10 +146,8 @@ void PamAuthenticators::onAuthenticatorChanged()
         connect(d->m_fingerprintAuthenticator.get(), &PamAuthenticator::availableChanged, this, [this] {
             qCDebug(KSCREENLOCKER_GREET) << "PamAuthenticators: Availability changed for non-interactive authenticator"
                                          << qUtf8Printable(d->m_fingerprintAuthenticator->service()) << d->m_fingerprintAuthenticator->isAvailable();
-            // Mind that this is the "implicit" fingerprint reader. It has no descriptor.
-            if (!d->m_fingerprintAuthenticator->isAvailable()) {
-                d->m_fingerprintAvailable = false;
-            }
+            d->recomputeNoninteractiveAuthenticationTypes();
+            // Mind that this is the "implicit" fingerprint reader. It has no descriptor and consequently doesn't need marking defunct.
             Q_EMIT authenticatorTypesChanged();
         });
         connect(d->m_fingerprintAuthenticator.get(), &PamAuthenticator::failed, this, [this] {
@@ -220,6 +205,7 @@ void PamAuthenticators::onAuthenticatorChanged()
     connect(authenticator, &PamAuthenticator::availableChanged, this, [this, authenticator] {
         qCDebug(KSCREENLOCKER_GREET) << "PamAuthenticators: Availability changed for interactive authenticator" << qUtf8Printable(authenticator->service())
                                      << authenticator->isAvailable();
+        d->recomputeNoninteractiveAuthenticationTypes();
         if (!authenticator->isAvailable()) {
             PAMAuthenticatorModel::instance()->markDefunct(m_authenticator);
         }
@@ -326,10 +312,7 @@ void PamAuthenticators::cancel()
 
 PamAuthenticator::NoninteractiveAuthenticatorTypes PamAuthenticators::authenticatorTypes() const
 {
-    if (d->m_fingerprintAvailable.has_value() && d->m_fingerprintAvailable.value()) {
-        return PamAuthenticator::NoninteractiveAuthenticatorType::Fingerprint;
-    }
-    return PamAuthenticator::NoninteractiveAuthenticatorType::None;
+    return d->computedTypes;
 }
 
 void PamAuthenticators::setGraceLocked(bool b)

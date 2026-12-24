@@ -110,20 +110,12 @@ void PAMAuthenticatorModel::markDefunct(PamAuthenticators::Authenticator authent
         qCWarning(KSCREENLOCKER_GREET) << "Regular authenticator is defunct. This is unexpected and we ignore it.";
         return;
     }
-    if (const auto descriptor = m_hash.value(authenticator)) {
-        descriptor->setFunctional(false);
-    }
+    m_hash.value(authenticator)->setFunctional(false);
 }
 
 [[nodiscard]] bool PAMAuthenticatorModel::isFunctional(PamAuthenticators::Authenticator authenticator) const
 {
-    const auto descriptor = m_hash.value(authenticator);
-    return descriptor && descriptor->isFunctional();
-}
-
-[[nodiscard]] bool PAMAuthenticatorModel::isEnabled(PamAuthenticators::Authenticator authenticator) const
-{
-    return m_hash.contains(authenticator);
+    return m_hash.value(authenticator)->isFunctional();
 }
 
 PAMAuthenticatorModel *PAMAuthenticatorModel::instance()

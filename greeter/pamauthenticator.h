@@ -15,7 +15,6 @@
 #include <memory>
 #include <qqmlregistration.h>
 
-class QDBusPendingCallWatcher;
 class QDBusServer;
 class QProcess;
 class OrgKdePlasmaScreenlockerWorkerInterface;
@@ -141,7 +140,6 @@ private:
     NoninteractiveAuthenticatorTypes m_authenticatorType;
     QDBusMessage m_pendingPrompt;
     QDBusServer *m_server = nullptr;
-    QDBusPendingCallWatcher *m_authenticateWatcher = nullptr;
     std::unique_ptr<OrgKdePlasmaScreenlockerWorkerInterface> m_dbusWorker;
     QProcess *m_workerProcess = nullptr;
     QString m_user;

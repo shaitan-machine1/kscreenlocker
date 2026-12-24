@@ -2,10 +2,10 @@ cmake_minimum_required(VERSION 3.16)
 
 project(kscreenlocker)
 set(CMAKE_C_STANDARD 99)
-set(PROJECT_VERSION "6.8.80")
+set(PROJECT_VERSION "6.8.3")
 set(PROJECT_VERSION_MAJOR 6)
 
-set(PROJECT_DEP_VERSION "6.7.90")
+set(PROJECT_DEP_VERSION "6.8.0")
 set(QT_MIN_VERSION "6.11.0")
 set(KF6_MIN_VERSION "6.30.0")
 
@@ -116,7 +116,7 @@ set(KSLD_INCLUDEDIR "${KDE_INSTALL_INCLUDEDIR}/KScreenLocker")
 include(ECMQtDeclareLoggingCategory)
 
 ecm_set_disabled_deprecation_versions(QT 6.11.0
-    KF 6.32.0
+    KF 6.27.0
 )
 
 add_subdirectory(greeter)

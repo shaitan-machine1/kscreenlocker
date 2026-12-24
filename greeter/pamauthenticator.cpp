@@ -75,15 +75,9 @@ bool PamAuthenticator::isUnlocked() const
 
 void PamAuthenticator::tryUnlock()
 {
-    // cancel() stops the worker, start a new one
-    if (!m_workerProcess) {
-        startWorker();
-    }
-
     m_unlocked = false;
 
-    // Not busy while waiting for a prompt response, but the authentication is still running
-    if (m_busy || m_authenticateWatcher) {
+    if (m_busy) {
         return;
     }
 
@@ -104,10 +98,8 @@ void PamAuthenticator::tryUnlock()
 
     setBusy(true);
     auto watcher = new QDBusPendingCallWatcher(m_dbusWorker->Authenticate(), this);
-    m_authenticateWatcher = watcher;
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
         watcher->deleteLater();
-        m_authenticateWatcher = nullptr;
         setBusy(false);
 
         if (watcher->error().isValid()) {
@@ -174,13 +166,6 @@ void PamAuthenticator::cancel()
         return;
     }
 
-    // The worker is going away, its reply to the pending authentication is an error that must not be reported as a failure
-    if (m_authenticateWatcher) {
-        m_authenticateWatcher->disconnect(this);
-        m_authenticateWatcher->deleteLater();
-        m_authenticateWatcher = nullptr;
-    }
-
     // Timings here are tight because we may need to cancel two workers, we don't want to get stuck on this for too long.
     // Let it quit on its own. Mind that this usually will get stuck because the worker is itself waiting for a prompt response.
     std::ignore = m_dbusWorker->Cancel();
@@ -188,10 +173,6 @@ void PamAuthenticator::cancel()
         m_workerProcess->waitForFinished((5ms).count());
     }
     quitWorkerProcess();
-    setBusy(false);
-    // The next worker becomes ready when it pings
-    m_ready = false;
-    Q_EMIT readyChanged();
 }
 
 QString PamAuthenticator::getPrompt() const
@@ -306,14 +287,9 @@ void PamAuthenticator::quitWorkerProcess()
             qWarning() << "Worker did not terminate in time, killing it.";
             m_workerProcess->kill();
         }
-        m_workerProcess->deleteLater();
-        m_workerProcess = nullptr;
-    }
-    if (m_server) {
-        m_server->deleteLater();
-        m_server = nullptr;
     }
     m_dbusWorker.reset();
+    m_workerProcess = nullptr;
 }
 
 void PamAuthenticator::startWorker()

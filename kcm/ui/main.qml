@@ -5,15 +5,14 @@ SPDX-FileCopyrightText: 2024 Jakob Petsovits <jpetso@petsovits.com>
 
 SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
 */
-pragma ComponentBehavior: Bound
 
-import QtQuick
-import QtQuick.Controls as QQC2
-import QtQuick.Layouts
+import QtQuick 2.15
+import QtQuick.Controls 2.15 as QQC2
+import QtQuick.Layouts 1.15
 
 import org.kde.kcmutils as KCM
-import org.kde.kirigami as Kirigami
-import org.kde.kquickcontrols as KQuickControls
+import org.kde.kirigami 2.20 as Kirigami
+import org.kde.kquickcontrols 2.0 as KQuickControls
 
 KCM.SimpleKCM {
     id: root
@@ -61,8 +60,7 @@ KCM.SimpleKCM {
                     // Pass the current value to the dialog so it can be pre-filled in the input field.
                     customDurationPromptDialogLoader.load(customTimeoutPromptDialogComponent);
                     customDurationPromptDialogLoader.item.value = kcm.settings.timeout;
-                    const durationDialog = customDurationPromptDialogLoader.item as DurationPromptDialog;
-                    durationDialog.open();
+                    customDurationPromptDialogLoader.item.open();
                 }
                 onConfiguredValueOptionMissing: {
                     customOptions = [{
@@ -153,12 +151,12 @@ KCM.SimpleKCM {
                         : { seconds: kcm.settings.lockGrace, unit: DurationPromptDialog.Unit.Seconds };
 
                     customDurationPromptDialogLoader.load(customLockGracePromptDialogComponent);
-                    const durationDialog = customDurationPromptDialogLoader.item as DurationPromptDialog;
-                    durationDialog.unit = currentOption.unit;
-                    durationDialog.value = currentOption.unit === DurationPromptDialog.Unit.Minutes
-                        ? (currentOption.seconds / 60)
-                        : currentOption.seconds;
-                    durationDialog.open();
+                    customDurationPromptDialogLoader.item.unit = currentOption.unit;
+                    customDurationPromptDialogLoader.item.value =
+                        currentOption.unit === DurationPromptDialog.Unit.Minutes
+                            ? (currentOption.seconds / 60)
+                            : currentOption.seconds;
+                    customDurationPromptDialogLoader.item.open();
                 }
                 onConfiguredValueOptionMissing: {
                     const isMinutes = configuredValue % 60 === 0 &&
